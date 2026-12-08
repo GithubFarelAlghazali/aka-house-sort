@@ -16,6 +16,26 @@ struct houseData{
     int yr_built;
 };
 
+class SortStrategy{
+    public:
+        virtual void sort(vector<houseData> &data, long long &comparison) = 0;
+        virtual ~SortStrategy() = default;
+};
+
+class ShellSortStrategy : public SortStrategy{
+    public:
+        void sort(vector<houseData> &data, long long& comparison) override{
+        // shell sort / iterarif tulis disini, urutkan base on bedrooms
+        }
+};
+
+class QuickSortStrategy : public SortStrategy{
+    public:
+        void sort(vector<houseData> &data, long long& comparison) override{
+        // quick sort / rekursif tulis disini, urutkan base on bedrooms
+        }
+};
+
 // bersihin spasi berlebih atau '\r'
 string cleanField(string s){
     while(!s.empty() && (s.back() == '\r' || s.back() == ' ')){
@@ -116,6 +136,18 @@ void printAllHouses(const vector<houseData>& houses){
 int main()
 {
     vector<houseData> dataset = loadCSV("house_prices.csv");
+
+    SortStrategy* strategy = nullptr;
+
+    // contoh implementasi menunya, nnti disesuaiin lagi sama tampilan menunya, tpi overall pemanggilannya kaya gini
+    // if (pilihan == 1) {
+    //     strategy = new ShellSortStrategy(); // Pakai iteratif
+    // } else {
+    //     strategy = new QuickSortStrategy(); // Pakai rekursif
+    // }
+
+    // // Kode pemanggil & timer <chrono> tidak perlu ditulis dua kali
+    // strategy->sort(dataset, comparisons);
 
     if(!dataset.empty()){
         printAllHouses(dataset);
