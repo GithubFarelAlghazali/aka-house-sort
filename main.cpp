@@ -30,9 +30,35 @@ class ShellSortStrategy : public SortStrategy{
 };
 
 class QuickSortStrategy : public SortStrategy{
+    private:
+        // partisi Lomuto, pivot = elemen terakhir
+        int partition(vector<houseData> &data, int low, int high, long long &comparison){
+            int pivot = data[high].bedrooms;
+            int i = low - 1;
+            for(int j = low; j < high; j++){
+                comparison++;
+                if(data[j].bedrooms <= pivot){
+                    i++;
+                    swap(data[i], data[j]);
+                }
+            }
+            swap(data[i + 1], data[high]);
+            return i + 1;
+        }
+
+        // fungsi rekursif quick sort
+        void quickSort(vector<houseData> &data, int low, int high, long long &comparison){
+            if(low < high){
+                int p = partition(data, low, high, comparison);
+                quickSort(data, low, p - 1, comparison);
+                quickSort(data, p + 1, high, comparison);
+            }
+        }
+
     public:
         void sort(vector<houseData> &data, long long& comparison) override{
-        // quick sort / rekursif tulis disini, urutkan base on bedrooms
+            if(data.size() < 2) return;
+            quickSort(data, 0, (int)data.size() - 1, comparison);
         }
 };
 
