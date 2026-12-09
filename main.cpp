@@ -25,8 +25,28 @@ class SortStrategy{
 class ShellSortStrategy : public SortStrategy{
     public:
         void sort(vector<houseData> &data, long long& comparison) override{
-        // shell sort / iterarif tulis disini, urutkan base on bedrooms
+    size_t n = data.size();
+
+    // gap Knuth: 1, 4, 13, 40, ...
+    size_t gap = 1;
+    while(gap < n / 3){
+        gap = 3 * gap + 1;
+    }
+
+    for(; gap >= 1; gap /= 3){
+        for(size_t i = gap; i < n; i++){
+            houseData temp = data[i];
+            size_t j = i;
+            while(j >= gap){
+                comparison++;
+                if(data[j - gap].bedrooms <= temp.bedrooms) break;
+                data[j] = data[j - gap];
+                j -= gap;
+            }
+            data[j] = temp;
         }
+    }
+}
 };
 
 class QuickSortStrategy : public SortStrategy{
