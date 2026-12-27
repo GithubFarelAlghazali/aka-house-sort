@@ -74,7 +74,7 @@ def pad_xaxis(ax):
 # ==============================================================================
 # GRAFIK 1 (KIRI): WAKTU EKSEKUSI (MILIDETIK)
 # ==============================================================================
-min_time = draw_case(ax1, 'ms', '{:.2f} ms')
+min_time = draw_case(ax1, 'ms', '{:.4f} ms')
 ax1.set_title('Waktu Eksekusi: Best vs Average vs Worst Case (ms)',
               fontsize=12, fontweight='bold', pad=12)
 ax1.set_xlabel('Ukuran Dataset (N)', fontsize=10.5)

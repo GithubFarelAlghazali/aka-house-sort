@@ -6,7 +6,7 @@
 #include <iomanip>
 #include <chrono>
 #include <algorithm>
-#include <cstdlib> // Untuk system() memanggil Python otomatis
+#include <cstdlib> // Untuk system() memanggil Python otomatis, exit()
 #include <random>   // Untuk menghasilkan data acak (average case)
 #include <map>      // Untuk mencari nilai bedrooms terbanyak (worst case Quick Sort)
 
@@ -21,10 +21,17 @@ struct houseData {
     int yr_built;
 };
 
+// Data ringkas yang benar-benar diurutkan (8 byte). Memindahkan houseData utuh
+// (berisi 2 string) jauh lebih mahal, padahal kunci urutnya hanya bedrooms.
+struct SortItem {
+    int bedrooms;
+    int row; // posisi baris asli di dataset
+};
+
 // Interface Strategy Pattern
 class SortStrategy {
 public:
-    virtual void sort(vector<houseData> &data, long long &comparison, bool isAscending) = 0;
+    virtual void sort(vector<SortItem> &data, long long &comparison, bool isAscending) = 0;
     virtual string getName() const = 0;
     virtual ~SortStrategy() = default;
 };
@@ -36,7 +43,7 @@ public:
         return "Shell Sort (Iteratif)";
     }
 
-    void sort(vector<houseData> &data, long long &comparison, bool isAscending) override {
+    void sort(vector<SortItem> &data, long long &comparison, bool isAscending) override {
         size_t n = data.size();
         if (n < 2) return;
 
@@ -47,7 +54,7 @@ public:
 
         for (; gap >= 1; gap /= 3) {
             for (size_t i = gap; i < n; i++) {
-                houseData temp = data[i];
+                SortItem temp = data[i];
                 size_t j = i;
                 while (j >= gap) {
                     comparison++;
@@ -67,7 +74,7 @@ public:
 // 2. QUICK SORT (REKURSIF - Partisi Lomuto + Middle Pivot, berdasarkan bedrooms)
 class QuickSortStrategy : public SortStrategy {
 private:
-    int partition(vector<houseData> &data, int low, int high, long long &comparison, bool isAscending) {
+    int partition(vector<SortItem> &data, int low, int high, long long &comparison, bool isAscending) {
         int mid = low + (high - low) / 2;
         swap(data[mid], data[high]);
 
@@ -88,7 +95,7 @@ private:
         return i + 1;
     }
 
-    void quickSort(vector<houseData> &data, int low, int high, long long &comparison, bool isAscending) {
+    void quickSort(vector<SortItem> &data, int low, int high, long long &comparison, bool isAscending) {
         if (low < high) {
             int p = partition(data, low, high, comparison, isAscending);
             quickSort(data, low, p - 1, comparison, isAscending);
@@ -101,7 +108,7 @@ public:
         return "Quick Sort (Rekursif)";
     }
 
-    void sort(vector<houseData> &data, long long &comparison, bool isAscending) override {
+    void sort(vector<SortItem> &data, long long &comparison, bool isAscending) override {
         if (data.size() < 2) return;
         quickSort(data, 0, (int)data.size() - 1, comparison, isAscending);
     }
@@ -157,7 +164,7 @@ vector<houseData> loadCSV(const string &filename, int maxRows = -1) {
     return houses;
 }
 
-double runAndMeasure(SortStrategy *strategy, vector<houseData> &data, long long &comparisons, bool isAscending) {
+double runAndMeasure(SortStrategy *strategy, vector<SortItem> &data, long long &comparisons, bool isAscending) {
     comparisons = 0;
     auto start = chrono::high_resolution_clock::now();
     strategy->sort(data, comparisons, isAscending);
@@ -174,25 +181,20 @@ double runAndMeasure(SortStrategy *strategy, vector<houseData> &data, long long 
 // Kunci pengurutan: kolom "bedrooms".
 // ============================================================================
 
-bool bedroomFirst(const houseData &a, const houseData &b, bool isAscending) {
-    return isAscending ? a.bedrooms < b.bedrooms : a.bedrooms > b.bedrooms;
-}
-
 // BEST CASE : data sudah terurut sesuai arah yang diminta.
 // Shell Sort : elemen berhenti pada langkah pertama -> perbandingan paling sedikit.
 // Quick Sort : pivot elemen tengah bekerja paling baik pada data terurut.
-vector<houseData> makeBestCase(const vector<houseData> &base, bool isAscending) {
-    vector<houseData> v = base;
-    sort(v.begin(), v.end(), [isAscending](const houseData &a, const houseData &b) {
-        return bedroomFirst(a, b, isAscending);
-    });
+vector<SortItem> makeBestCase(const vector<SortItem> &base, bool isAscending) {
+    vector<SortItem> v = base;
+    long long unused = 0;
+    QuickSortStrategy().sort(v, unused, isAscending); // sort buatan sendiri, tidak ikut diukur
     return v;
 }
 
 // AVERAGE CASE : data diacak (shuffle) dengan seed tetap agar hasil uji
 // selalu reproducible untuk input N yang sama.
-vector<houseData> makeAverageCase(const vector<houseData> &base, bool isAscending) {
-    vector<houseData> v = base;
+vector<SortItem> makeAverageCase(const vector<SortItem> &base, bool isAscending) {
+    vector<SortItem> v = base;
     unsigned seed = 123456789u + (unsigned)v.size() * 2654435761u + (isAscending ? 1u : 0u);
     mt19937 rng(seed);
     shuffle(v.begin(), v.end(), rng);
@@ -202,8 +204,8 @@ vector<houseData> makeAverageCase(const vector<houseData> &base, bool isAscendin
 // WORST CASE SHELL SORT : data terurut dengan urutan TERBALIK (reverse sorted).
 // Pada shell sort data terbalik memaksa pemindahan elemen paling jauh sehingga
 // jumlah perbandingan mendekati batas kasus terburuknya.
-vector<houseData> makeReverseCase(const vector<houseData> &base, bool isAscending) {
-    vector<houseData> v = makeBestCase(base, isAscending);
+vector<SortItem> makeReverseCase(const vector<SortItem> &base, bool isAscending) {
+    vector<SortItem> v = makeBestCase(base, isAscending);
     reverse(v.begin(), v.end());
     return v;
 }
@@ -214,12 +216,12 @@ vector<houseData> makeReverseCase(const vector<houseData> &base, bool isAscendin
 // sehingga ukuran masalah menyusut hanya 1 elemen -> kompleksitas O(n^2).
 // Data "semua nilai sama" juga termasuk data yang sudah terurut, sehingga
 // tetap sesuai skenario "worst case saat data sudah/hampir terurut".
-vector<houseData> makeAllEqualCase(const vector<houseData> &base) {
-    vector<houseData> v = base;
+vector<SortItem> makeAllEqualCase(const vector<SortItem> &base) {
+    vector<SortItem> v = base;
     if (v.empty()) return v;
 
     map<int, int> freq;
-    for (const houseData &h : v) freq[h.bedrooms]++;
+    for (const SortItem &h : v) freq[h.bedrooms]++;
 
     int mode = v[0].bedrooms, modeCount = -1;
     for (const auto &p : freq) {
@@ -229,59 +231,71 @@ vector<houseData> makeAllEqualCase(const vector<houseData> &base) {
         }
     }
 
-    for (houseData &h : v) h.bedrooms = mode;
+    for (SortItem &h : v) h.bedrooms = mode;
     return v;
 }
 
-int main() {
-    // Load seluruh dataset (21.613 baris) sekali di awal agar cepat dipotong sesuai input N
-    vector<houseData> allDataset = loadCSV("house_prices.csv", -1);
-    if (allDataset.empty()) return 1;
+// Jumlah pengulangan per pengukuran (n <= 1000 sangat cepat, sekali ukur tidak stabil)
+const int REPEAT = 50;
 
-    int n;
-    int orderChoice;
+double measureAverage(SortStrategy &strategy, const vector<SortItem> &input,
+                      long long &comparisons, bool isAscending, int repeat) {
+    double total = 0;
+    for (int r = 0; r < repeat; r++) {
+        vector<SortItem> temp = input; // penyalinan tidak ikut diukur
+        total += runAndMeasure(&strategy, temp, comparisons, isAscending);
+    }
+    return total / repeat;
+}
 
-    cout << "======================================================\n";
-    cout << "   BENCHMARK ALGORITMA SORTING (BASED ON BEDROOMS)    \n";
-    cout << "======================================================\n";
-    cout << "Masukkan jumlah input (n) [1 - " << allDataset.size() << "]: ";
-    cin >> n;
+// Baca angka dalam rentang [low, high]; input salah akan ditanya ulang
+int readInt(const string &prompt, int low, int high) {
+    int value;
+    while (true) {
+        cout << prompt;
+        if (cin >> value && value >= low && value <= high) return value;
+        if (cin.eof()) exit(0);
+        cin.clear();
+        cin.ignore(10000, '\n');
+        cout << "Masukkan angka " << low << " - " << high << ".\n";
+    }
+}
 
-    if (n < 1 || n > (int)allDataset.size()) {
-        cout << "Jumlah input (n) tidak valid! Maksimal data adalah " << allDataset.size() << ".\n";
-        return 1;
+vector<SortItem> takeFirst(const vector<houseData> &houses, int n) {
+    vector<SortItem> keys;
+    keys.reserve(n);
+    for (int i = 0; i < n; i++) keys.push_back({houses[i].bedrooms, i});
+    return keys;
+}
+
+// Fitur utama: urutkan n rumah dengan kedua algoritma sekaligus
+void sortHouseList(const vector<houseData> &houses, int n, SortStrategy &shell, SortStrategy &quick, bool isAscending) {
+    SortStrategy *strategies[2] = {&shell, &quick};
+    vector<SortItem> keys;
+
+    cout << "\nHasil pengurutan " << n << " rumah:\n";
+    for (SortStrategy *strategy : strategies) {
+        keys = takeFirst(houses, n);
+        long long comparisons = 0;
+        double timeMs = runAndMeasure(strategy, keys, comparisons, isAscending);
+        cout << " " << left << setw(24) << strategy->getName() << "| waktu: " << fixed << setprecision(4)
+             << timeMs << " ms | perbandingan: " << comparisons << "\n";
     }
 
-    cout << "Pilihan sorting:\n";
-    cout << "1. Ascending\n";
-    cout << "2. Descending\n";
-    cout << "Pilih (1/2): ";
-    cin >> orderChoice;
-    bool isAscending = (orderChoice != 2);
-
-    SortStrategy *shellStrategy = new ShellSortStrategy();
-    SortStrategy *quickStrategy = new QuickSortStrategy();
-
-    // Siapkan 5 titik bertahap menuju N (20%, 40%, 60%, 80%, 100% dari N) agar kurva grafik terbentuk
-    vector<int> checkpoints;
-    for (int step = 1; step <= 5; step++) {
-        int sizePoint = max(1, (n * step) / 5);
-        if (checkpoints.empty() || checkpoints.back() != sizePoint) {
-            checkpoints.push_back(sizePoint);
-        }
+    int shown = min(n, 20);
+    cout << "\n" << left << setw(13) << "ID" << right << setw(7) << "Kamar" << setw(13) << "Kamar mandi"
+         << setw(10) << "Dibangun" << setw(12) << "Harga" << "\n";
+    for (int i = 0; i < shown; i++) {
+        const houseData &h = houses[keys[i].row];
+        cout << left << setw(13) << h.id << right << setw(7) << h.bedrooms
+             << fixed << setprecision(2) << setw(13) << h.bathrooms
+             << setw(10) << h.yr_built << setprecision(0) << setw(12) << h.price << "\n";
     }
+    cout << "(menampilkan " << shown << " dari " << n << " rumah)\n";
+}
 
-    // Helper: menjalankan salah satu algoritma pada salinan data (data asli tidak berubah)
-    auto runShell = [&](const vector<houseData> &input, double &timeMs, long long &comp) {
-        vector<houseData> temp = input;
-        timeMs = runAndMeasure(shellStrategy, temp, comp, isAscending);
-    };
-    auto runQuick = [&](const vector<houseData> &input, double &timeMs, long long &comp) {
-        vector<houseData> temp = input;
-        timeMs = runAndMeasure(quickStrategy, temp, comp, isAscending);
-    };
-
-    // Tabel benchmark: tiap kasus (best/average/worst) punya kolom sendiri
+// Uji kedua algoritma pada 10 ukuran data sampai maxN untuk best, average, dan worst case
+void runBenchmark(const vector<houseData> &houses, int maxN, SortStrategy &shell, SortStrategy &quick, bool isAscending) {
     ofstream csvOut("hasil_benchmark.csv");
     csvOut << "N,"
            << "ShellSort_Best_ms,ShellSort_Avg_ms,ShellSort_Worst_ms,"
@@ -289,102 +303,63 @@ int main() {
            << "ShellSort_Best_Comp,ShellSort_Avg_Comp,ShellSort_Worst_Comp,"
            << "QuickSort_Best_Comp,QuickSort_Avg_Comp,QuickSort_Worst_Comp\n";
 
-    // Penampung hasil pada N penuh (untuk ditampilkan di tabel benchmark)
-    double tShellBest = 0, tShellAvg = 0, tShellWorst = 0;
-    double tQuickBest = 0, tQuickAvg = 0, tQuickWorst = 0;
-    long long cShellBest = 0, cShellAvg = 0, cShellWorst = 0;
-    long long cQuickBest = 0, cQuickAvg = 0, cQuickWorst = 0;
+    // Data besar cukup diukur sekali supaya program tidak lama
+    int repeat = maxN <= 1000 ? REPEAT : 1;
+    cout << "\nWaktu (ms) = rata-rata dari " << repeat << " kali pengukuran\n";
+    const char *label[3] = {"Best", "Average", "Worst"};
 
-    for (int currentN : checkpoints) {
-        vector<houseData> subset(allDataset.begin(), allDataset.begin() + currentN);
+    for (int step = 1; step <= 10; step++) {
+        int n = maxN * step / 10;
+        vector<SortItem> subset = takeFirst(houses, n);
+        vector<SortItem> best = makeBestCase(subset, isAscending);
+        vector<SortItem> average = makeAverageCase(subset, isAscending);
+        const vector<SortItem> shellCase[3] = {best, average, makeReverseCase(subset, isAscending)};
+        const vector<SortItem> quickCase[3] = {best, average, makeAllEqualCase(subset)};
 
-        // ===== Susunan data untuk tiap kasus (berlaku untuk SEMUA input N) =====
-        vector<houseData> bestCase = makeBestCase(subset, isAscending);       // data sudah terurut
-        vector<houseData> avgCase = makeAverageCase(subset, isAscending);     // data diacak (seed tetap)
-        vector<houseData> shellWorstCase = makeReverseCase(subset, isAscending); // terbalik -> worst Shell
-        vector<houseData> quickWorstCase = makeAllEqualCase(subset);          // semua bedrooms sama -> worst Quick
+        double tShell[3], tQuick[3];
+        long long cShell[3], cQuick[3];
+        for (int k = 0; k < 3; k++) {
+            tShell[k] = measureAverage(shell, shellCase[k], cShell[k], isAscending, repeat);
+            tQuick[k] = measureAverage(quick, quickCase[k], cQuick[k], isAscending, repeat);
+        }
 
-        double tSB, tSA, tSW, tQB, tQA, tQW;
-        long long cSB, cSA, cSW, cQB, cQA, cQW;
+        csvOut << n;
+        for (double t : tShell) csvOut << "," << t;
+        for (double t : tQuick) csvOut << "," << t;
+        for (long long c : cShell) csvOut << "," << c;
+        for (long long c : cQuick) csvOut << "," << c;
+        csvOut << "\n";
 
-        runShell(bestCase, tSB, cSB);
-        runShell(avgCase, tSA, cSA);
-        runShell(shellWorstCase, tSW, cSW);
-
-        runQuick(bestCase, tQB, cQB);
-        runQuick(avgCase, tQA, cQA);
-        runQuick(quickWorstCase, tQW, cQW);
-
-        csvOut << currentN << ","
-               << tSB << "," << tSA << "," << tSW << ","
-               << tQB << "," << tQA << "," << tQW << ","
-               << cSB << "," << cSA << "," << cSW << ","
-               << cQB << "," << cQA << "," << cQW << "\n";
-
-        if (currentN == n) {
-            tShellBest = tSB;  tShellAvg = tSA;  tShellWorst = tSW;
-            tQuickBest = tQB;  tQuickAvg = tQA;  tQuickWorst = tQW;
-            cShellBest = cSB;  cShellAvg = cSA;  cShellWorst = cSW;
-            cQuickBest = cQB;  cQuickAvg = cQA;  cQuickWorst = cQW;
+        cout << "\n N = " << n << "\n";
+        cout << left << setw(11) << " KASUS" << right << setw(12) << "Shell (ms)" << setw(12) << "Shell Comp"
+             << setw(12) << "Quick (ms)" << setw(12) << "Quick Comp" << "\n";
+        for (int k = 0; k < 3; k++) {
+            cout << left << setw(11) << (string(" ") + label[k]) << right << fixed << setprecision(4)
+                 << setw(12) << tShell[k] << setw(12) << cShell[k]
+                 << setw(12) << tQuick[k] << setw(12) << cQuick[k] << "\n";
         }
     }
     csvOut.close();
 
-    // Tampilkan tabel benchmark sesuai N yang dimasukkan user (tanpa print dataset)
-    cout << "\n======================================================\n";
-    cout << " TABEL BENCHMARK (N = " << n << " | " << (isAscending ? "Ascending" : "Descending") << ")\n";
-    cout << "======================================================\n";
-    cout << fixed << setprecision(4);
-    cout << left << setw(11) << " KASUS"
-         << right << setw(15) << "Shell (ms)" << setw(14) << "Shell Comp"
-         << setw(15) << "Quick (ms)" << setw(14) << "Quick Comp" << "\n";
-    cout << " ---------------------------------------------------------------\n";
-
-    auto printRow = [&](const string &label, double tShell, long long cShell, double tQuick, long long cQuick) {
-        cout << left << setw(11) << (" " + label)
-             << right << setw(15) << tShell << setw(14) << cShell
-             << setw(15) << tQuick << setw(14) << cQuick << "\n";
-    };
-    printRow("Best", tShellBest, cShellBest, tQuickBest, cQuickBest);
-    printRow("Average", tShellAvg, cShellAvg, tQuickAvg, cQuickAvg);
-    printRow("Worst", tShellWorst, cShellWorst, tQuickWorst, cQuickWorst);
-
-    // Persentase nilai bedrooms yang paling dominan pada dataset (untuk catatan analisis)
-    map<int, int> freqAll;
-    for (const houseData &h : allDataset) freqAll[h.bedrooms]++;
-    int modeAll = allDataset[0].bedrooms, modeCountAll = 0;
-    for (const auto &p : freqAll) {
-        if (p.second > modeCountAll) {
-            modeCountAll = p.second;
-            modeAll = p.first;
-        }
-    }
-    double modePct = 100.0 * modeCountAll / allDataset.size();
-
-    cout << "\nKeterangan kasus uji (dihasilkan otomatis dari data asli):\n";
-    cout << "  - Best    : data sudah terurut sesuai arah (dipakai Shell & Quick)\n";
-    cout << "  - Average : data diacak dengan seed tetap (dipakai Shell & Quick)\n";
-    cout << "  - Worst   : Shell = data terurut terbalik\n";
-    cout << "              Quick = seluruh nilai bedrooms sama (partisi selalu tidak seimbang)\n";
-    cout << "\nCatatan analisis:\n";
-    cout << "  Sekitar " << fixed << setprecision(1) << modePct
-         << "% baris pada dataset memiliki bedrooms = " << modeAll << " (nilai terbanyak), sehingga:\n";
-    cout << setprecision(4);
-    cout << "  - susunan terbalik tidak selalu menghasilkan perbandingan terbanyak pada Shell Sort\n";
-    cout << "    (elemen berhenti saat bertemu nilai kembar), dan\n";
-    cout << "  - data terurut bukan kasus tercepat untuk Quick Sort (pivot tengah jatuh pada nilai\n";
-    cout << "    terbanyak sehingga partisi menjadi tidak seimbang).\n";
-
-    delete shellStrategy;
-    delete quickStrategy;
-
-    // Panggil script Python secara otomatis agar grafik langsung muncul
+    cout << "\nBest = data terurut, Average = diacak (seed tetap),\n"
+         << "Worst = terbalik (Shell) / semua bedrooms sama (Quick)\n";
     cout << "\nMembuka grafik perbandingan...\n";
-    int status = system("uv run --with pandas --with matplotlib plot_grafik.py");
-    if (status != 0) {
-        // Fallback jika dijalankan di komputer teman yang memakai python standar
-        system("python plot_grafik.py");
+    if (system("uv run --with pandas --with matplotlib plot_grafik.py") != 0) {
+        if (system("python plot_grafik.py") != 0) cout << "Grafik gagal dibuat.\n";
     }
+}
 
+int main() {
+    vector<houseData> houses = loadCSV("house_prices.csv", -1);
+    if (houses.size() < 10) return 1;
+
+    ShellSortStrategy shell;
+    QuickSortStrategy quick;
+
+    int n = readInt("Masukkan n [10 - " + to_string(houses.size()) + "]: ", 10, (int)houses.size());
+    bool isAscending = readInt("Urutan (1. Ascending, 2. Descending): ", 1, 2) == 1;
+
+    sortHouseList(houses, n, shell, quick, isAscending);
+    runBenchmark(houses, n, shell, quick, isAscending);
     return 0;
 }
